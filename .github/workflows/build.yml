@@ -1,0 +1,42 @@
+name: Build Campaign Mode APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extract source zip
+        run: |
+          unzip -q -o clcampaign_android_src.zip -d src
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install NDK and CMake
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;26.1.10909125" "cmake;3.22.1" "platforms;android-34"
+
+      - name: Build APK
+        working-directory: src/clcampaign/android
+        run: bash gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Check native libraries
+        run: |
+          apk=src/clcampaign/android/app/build/outputs/apk/debug/app-debug.apk
+          unzip -l "$apk" | grep 'lib/'
+          test "$(unzip -Z1 "$apk" | grep -c '^lib/arm64-v8a/.*\.so$')" -ge 2
+          mkdir -p dist
+          cp "$apk" dist/clcampaign.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: clcampaign-apk
+          path: dist/clcampaign.apk
